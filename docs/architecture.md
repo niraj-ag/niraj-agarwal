@@ -1,300 +1,194 @@
 # Architecture
 
-This document describes how the Niraj portfolio website is structured, how data flows through it, and the reasoning behind the design. Everything here is inferred directly from the repository source code.
-
-- [Overview](#overview)
-- [High-Level Architecture](#high-level-architecture)
-- [Component Hierarchy](#component-hierarchy)
-- [State Flow (CubeController)](#state-flow-cubecontroller)
-- [Request / Render Lifecycle](#request-render-lifecycle)
-- [Build Pipeline](#build-pipeline)
-- [Folder Structure](#folder-structure)
-- [Key Architectural Decisions](#key-architectural-decisions)
-- [Known Architectural Debt](#known-architectural-debt)
+How the site is assembled: the runtime, the routes, where data flows, and why the code is
+shaped this way. Everything here describes the current build.
 
 ---
 
-## Overview
+## 1. Runtime
 
-The project is a **single-page, static, client-rendered (CSR) React application**. There is no backend, no router, and no server-side rendering. One `index.html` entry point loads a bundle that renders seven stacked sections inside `<main>`, separated by horizontal dividers.
-
-The architecture has three layers:
-
-| Layer | Responsibility | Location |
-|---|---|---|
-| **Data layer** | Typed, hand-curated content (projects, timeline, brand slugs) | `src/data/`, `src/types/` |
-| **State layer** | Global "shared awareness" context that coordinates the interactive 3D cube with page scroll, project hover and device tilt | `src/components/CubeController.tsx` |
-| **Presentation layer** | Sections, cards, modals, galleries and the cube itself — driven by Framer Motion | `src/components/`, `src/sections/`, `src/index.css` |
-
-The site is content-addressable: adding a project is a data edit in `src/data/portfolio.ts`, not a component change.
-
----
-
-## High-Level Architecture
-
-```mermaid
-flowchart TB
-    subgraph Browser
-        HTML["index.html"]
-        HTML --> Main["main.tsx (createRoot)"]
-        Main --> App["App.tsx — composition root"]
-    end
-
-    subgraph "Global State (Context)"
-        CubeProvider["CubeProvider (CubeController.tsx)"]
-        CubeContext["CubeContext"]
-        CubeProvider --> CubeContext
-    end
-
-    subgraph "Presentation Layer"
-        App --> Nav["Header / nav + mobile drawer"]
-        App --> Hero["Hero.tsx"]
-        App --> Builder["Builder.tsx"]
-        App --> Work["sections/Work.tsx"]
-        App --> Timeline["Timeline.tsx"]
-        App --> TechStack["TechStack.tsx"]
-        App --> Beyond["BeyondScreen.tsx"]
-        App --> Contact["Contact.tsx"]
-        App --> Footer["Footer"]
-    end
-
-    subgraph "Data Layer"
-        PortfolioData["data/portfolio.ts"]
-        TimelineData["data/timeline.ts"]
-        BrandData["data/brands.ts"]
-        Types["types/index.ts"]
-    end
-
-    Hero --> MirrorCube["MirrorCube.tsx"]
-    Hero --> CubeContext
-    Work --> Showcase["ProjectShowcaseCard.tsx"]
-    Work --> Modal["ProjectModal.tsx"]
-    Showcase --> Visual["ProjectVisual.tsx"]
-    Modal --> Gallery["ProjectGallery.tsx"]
-    Modal --> Brands["Brands.tsx"]
-    TechStack --> Brands
-
-    Work --> PortfolioData
-    Showcase --> PortfolioData
-    Timeline --> TimelineData
-    Brands --> BrandData
-    Showcase --> Types
-    Modal --> Types
-
-    MirrorCube -.reads.-> CubeContext
-    Showcase -.writes hoveredProjectIndex.-> CubeContext
-```
-
-### Dependency direction
-
-Data types (`src/types/`) are imported by the data modules and by every component that renders project content. Components never import from each other's data files — content always flows through `src/data/*`.
-
----
-
-## Component Hierarchy
-
-```mermaid
-graph TD
-    App[App.tsx]
-    CubeProvider[CubeProvider]
-    Hero[Hero]
-    MirrorCube[MirrorCube]
-    Builder[Builder]
-    Work[Work]
-    Showcase1[ProjectShowcaseCard<br/>x N]
-    Modal[ProjectModal]
-    Gallery[ProjectGallery]
-    Lightbox[Lightbox<br/>inside ProjectModal]
-    Visual[ProjectVisual]
-    BrandedTile[BrandedTile]
-    BrowserFrame[BrowserFrame]
-    TechPill[TechPill]
-    CompanyBadge[CompanyBadge]
-    Timeline[Timeline]
-    TechStack[TechStack]
-    Beyond[BeyondScreen]
-    Contact[Contact]
-
-    App --> CubeProvider
-    CubeProvider --> Hero
-    CubeProvider --> Builder
-    CubeProvider --> Work
-    CubeProvider --> Timeline
-    CubeProvider --> TechStack
-    CubeProvider --> Beyond
-    CubeProvider --> Contact
-
-    Hero --> MirrorCube
-    Work --> Showcase1
-    Work --> Modal
-    Showcase1 --> Visual
-    Showcase1 --> BrowserFrame
-    Modal --> Gallery
-    Modal --> Visual
-    Modal --> BrandedTile
-    Modal --> TechPill
-    Modal --> CompanyBadge
-    Gallery --> Visual
-    TechStack --> TechPill
-```
-
-Notes:
-
-- `ProjectVisual.tsx` is a **union renderer**: it accepts a `Visual | ProjectVideo` and renders either a `BrandedTile`, a `<video>` or an `<img>`. It also exports the `BrowserFrame` and `BrandedTile` presentational helpers.
-- `Brands.tsx` renders **external logo images** from the Simple Icons CDN, with graceful fallbacks (nothing / monogram letter) when a brand slug is missing or the network request fails.
-- The modal is only mounted while a project is selected (`AnimatePresence` around `{selected && <ProjectModal/>}` in `Work.tsx`).
-
----
-
-## State Flow (CubeController)
-
-The site has exactly one piece of global state: the cube context. Everything else is local component state.
-
-```mermaid
-sequenceDiagram
-    participant Sections as Sections (DOM)
-    participant IO as IntersectionObserver
-    participant Ctx as CubeContext (state)
-    participant Cube as MirrorCube
-    participant Work as Work cards
-
-    Sections->>IO: sections become visible while scrolling
-    IO->>Ctx: setActiveSection(id) — last visible section wins
-    Ctx->>Cube: activeSection → slice rotation offsets (SECTION_OFFSETS)
-
-    Work->>Ctx: mouseenter → setHoveredProjectIndex(i)
-    Work->>Ctx: mouseleave → setHoveredProjectIndex(null)
-    Ctx->>Cube: hoveredProjectIndex → PROJECT_OFFSETS override
-
-    Note over Hero,Cube: mouse / touch move → spring-lerped rotation (rAF)
-    Note over Hero,Cube: tap → triggerClick() → 90° slice turn + return
-    Note over Hero,Cube: gyroscope events (mobile) → relative tilt mapped to ±12°
-```
-
-State properties exposed by `CubeProvider`:
-
-| Property | Type | Writer | Consumer |
-|---|---|---|---|
-| `activeSection` | `"hero" \| "builder" \| ...` | IntersectionObserver inside provider | `MirrorCube` (section offsets) |
-| `hoveredProjectIndex` | `number \| null` | `ProjectShowcaseCard` mouseenter/leave | `MirrorCube` (per-project offsets) |
-| `isHovered` | `boolean` | Hero cube wrapper | `MirrorCube` (hover intensity, lighting) |
-| `isClicked` | `boolean` | Hero cube wrapper → `triggerClick()` | `MirrorCube` (click animation) |
-| `gyroRotation` | `{ alpha, beta, gamma } \| null` | deviceorientation events | `MirrorCube` (mobile tilt) |
-| `gyroAvailable` | `boolean` | provider (first valid reading) | `MirrorCube` |
-| `requestGyroPermission` | `() => void` | Hero (user gesture) | iOS permission gate |
-
-Design intent (from source comments): the cube is **decoupled from page-level scroll/hover logic**. Page components publish events; the cube only consumes state.
-
----
-
-## Request / Render Lifecycle
-
-```mermaid
-sequenceDiagram
-    participant U as User
-    participant B as Browser
-    participant CDN as External CDNs
-
-    U->>B: GET / (static host)
-    B->>B: Parse index.html
-    B->>CDN: Preconnect + load Google Fonts (Inter, Space Grotesk, JetBrains Mono)
-    B->>B: Load /assets/index-*.js + index-*.css
-    B->>B: createRoot(...).render(<App/>) in StrictMode
-    B->>B: First paint — nav, hero typography, cube skeleton
-    Note over B: Framer Motion fade/stagger reveal
-    B->>B: IntersectionObserver starts observing sections
-    B->>B: DeviceOrientation listener starts on mobile (non-iOS)
-    B->>CDN: Simple Icons logo images load lazily (in-view)
-    B->>B: Video previews load on demand (preload="metadata") — play/pause via IntersectionObserver
-```
-
-No network round-trips to the application itself occur after the initial page load — the site is fully static.
-
----
-
-## Build Pipeline
-
-```mermaid
-flowchart LR
-    SRC["src/ *.tsx *.ts *.css"] --> TSC["tsc -b (type check, noEmit)"]
-    SRC --> VITE["vite build (Rollup)"]
-    PUBLIC["public/ (media, favicon)"] --> VITE
-    TSC -->|ok only| VITE
-    VITE --> DIST["dist/ — static bundle"]
-```
-
-The `build` script is `tsc -b && vite build` — the TypeScript project references build (type-checks) **before** bundling, so a type error blocks the production build. `dist/` contains the hashed JS/CSS assets plus all files from `public/` copied verbatim.
-
----
-
-## Folder Structure
+A static single-page application. `dist/` contains `index.html`, hashed JS/CSS, and the
+`public/` files. There is no server, no database, no API, and no server-side rendering.
 
 ```text
-niraj-portfolio/
-├── index.html                  # Entry HTML, fonts, metadata
-├── vite.config.ts              # Vite config (react plugin only)
-├── tsconfig*.json              # TypeScript project references (app + node)
-├── tailwind.config.js          # Tailwind content globs (theme empty)
-├── postcss.config.js           # @tailwindcss/postcss + autoprefixer
-├── eslint.config.js            # Flat config: JS + TS + react-hooks + react-refresh
-├── public/                     # Copied verbatim to dist/
-│   ├── *.webm                  # Project walkthrough recordings (VP9)
-│   ├── *.webp                  # Project screenshots / video posters
-│   ├── favicon.svg
-│   └── icons.svg
-├── src/
-│   ├── main.tsx                # React root (StrictMode)
-│   ├── App.tsx                 # Composition root, nav, mobile drawer, footer
-│   ├── index.css               # Design system (CSS custom properties) + all section styles
-│   ├── App.css                 # Intentionally blank (per comment)
-│   ├── components/
-│   │   ├── CubeController.tsx  # Global context provider
-│   │   ├── MirrorCube.tsx      # 3D CSS cube with spring physics
-│   │   ├── Hero.tsx            # Hero + cube wiring
-│   │   ├── Builder.tsx         # "The Builder" principles
-│   │   ├── ProjectShowcaseCard.tsx  # Work list item + parallax + video-on-view
-│   │   ├── ProjectVisual.tsx   # Union renderer (media/video/branded) + BrowserFrame/BrandedTile
-│   │   ├── ProjectModal.tsx    # Dialog + focus trap + lightbox
-│   │   ├── ProjectGallery.tsx  # Thumbnail gallery + lightbox trigger
-│   │   ├── Brands.tsx          # Simple Icons logo rendering + TechPill + CompanyBadge
-│   │   ├── Timeline.tsx        # "Current Chapter"
-│   │   ├── TechStack.tsx       # "Tools of Choice"
-│   │   ├── BeyondScreen.tsx    # "Beyond The Screen"
-│   │   └── Contact.tsx         # Social links
-│   ├── sections/
-│   │   └── Work.tsx            # Selected Work (groups of showcase cards + modal)
-│   ├── data/
-│   │   ├── portfolio.ts        # Project content (the content API)
-│   │   ├── timeline.ts         # Career chapter data
-│   │   └── brands.ts           # Simple Icons slug → brand color map
-│   ├── types/
-│   │   └── index.ts            # All shared TypeScript types
-│   └── assets/                 # Unused template leftovers (vite.svg, react.svg, hero.png)
-└── dist/                       # Build output (git-ignored but present)
+index.html
+  └── /src/main.tsx
+        └── <StrictMode>
+              └── <MotionConfig reducedMotion="user">   ← one global motion opt-out
+                    └── <App>
+                          ├── ScrollToHash            ← applies #anchor after navigation
+                          └── <Suspense>
+                                └── <Routes>
+                                      ├── "/"         → Home          (eager)
+                                      ├── "/contact"  → ContactPage   (lazy chunk)
+                                      └── "*"         → Home
+```
+
+- **`main.tsx`** mounts React and imports `index.css`. That is the only place the design
+  system is loaded.
+- **`App.tsx`** owns routing only. `ContactPage` is `React.lazy`, because it pulls in the
+  Cal.com runtime; the fallback is a `role="status"` placeholder so the transition is
+  announced.
+- **`Home.tsx`** keeps the hero and navigation in the first render, then loads the six
+  below-the-fold sections in separate chunks shortly before they enter view. Stable
+  anchor wrappers let hash links scroll before a section chunk finishes loading.
+- **`ScrollToHash`** exists because a hash link to a section is only meaningful once the
+  target is mounted. It waits one frame after a route or hash change, then scrolls, using
+  `"auto"` when the user prefers reduced motion.
+
+### Routes
+
+| Path | Component | Notes |
+|---|---|---|
+| `/` | `pages/Home.tsx` | Seven sections in one scroll |
+| `/contact` | `pages/ContactPage.tsx` | Lazy; updates title, canonical, and Open Graph URL; own `<main id="main">` |
+| `*` | `pages/Home.tsx` | Unknown paths render home rather than a 404 |
+
+Any static host needs an SPA rewrite (`/* → /index.html`) for a hard refresh on
+`/contact`.
+
+---
+
+## 2. Data flow
+
+There is no global state store. `CubeProvider` shares the cube's section, project-hover,
+click, and device-orientation inputs with the hero; modal and section state remains local.
+
+```text
+src/data/portfolio.ts ─┐
+src/data/timeline.ts   ├──▶ section components ──▶ DOM
+src/data/brands.ts     │        (props only)
+src/data/links.ts      ┘
+
+Work.tsx (useState<Project | null>)
+   ├── ProjectShowcaseCard(onOpen)  → setSelected(project)
+   └── ProjectModal(project, onClose)   ← AnimatePresence
+            └── ProjectGallery (lightbox inside the modal)
+```
+
+**Why a small provider exists.** The cube reads active section, project hover, click, and
+device tilt without adding those props to every page section. Its values are scoped to the
+home page; modal state stays inside `Work.tsx`. See
+[PRODUCT.md → Decisions](PRODUCT.md#8-decisions-worth-remembering).
+
+**The one cross-component state** is `selected` in `Work.tsx`. It is local because only
+`Work` and its children need it.
+
+---
+
+## 3. File map
+
+```text
+src/
+├── main.tsx                  # Root, StrictMode, MotionConfig, CSS import
+├── App.tsx                   # Router, lazy contact route, ScrollToHash
+├── index.css                 # Whole design system (tokens → sections → cube)
+├── components/
+│   ├── Nav.tsx               # Sticky nav, section links, mobile drawer (focus trap)
+│   ├── Hero.tsx              # Editorial column + responsive cube
+│   ├── MirrorCube.tsx        # Solid 26-cubie scene with pointer tilt and quarter-turn
+│   ├── CursorSpotlight.tsx   # Pointer light; writes a CSS var, no React state
+│   ├── Builder.tsx           # Three principles
+│   ├── TechStack.tsx         # Four tool groups → BrandLogo
+│   ├── Brands.tsx            # BrandLogo / TechPill / CompanyBadge + monogram fallback
+│   ├── Timeline.tsx          # Current chapter
+│   ├── BeyondScreen.tsx      # Non-work interests
+│   ├── Contact.tsx           # Closing CTA + links
+│   ├── Footer.tsx
+│   ├── ProjectShowcaseCard.tsx  # Browser frame + media + details + open action
+│   ├── ProjectVisual.tsx        # Preview/gallery media + BrandedTile concept visual
+│   ├── ProjectModal.tsx         # Case study: focus trap, Esc, scroll lock
+│   ├── ProjectGallery.tsx       # Thumbnail strip + lightbox
+│   ├── CalEmbed.tsx             # Two-stage lazy Cal.com embed
+│   └── DeferredSection.tsx      # Near-viewport section loading + stable anchor
+├── sections/
+│   └── Work.tsx              # Groups + modal orchestration
+├── pages/
+│   ├── Home.tsx              # Section composition
+│   └── ContactPage.tsx       # Booking route
+├── data/                     # portfolio, timeline, brands, links
+└── types/index.ts            # Project, ProjectStatus, Timeline, Brand…
 ```
 
 ---
 
-## Key Architectural Decisions
+## 4. The cube
 
-1. **One context, one provider.** Rather than prop-drilling seven interaction flags, `CubeProvider` publishes all cube interaction state. Consumers read what they need; the cube never owns page logic. (Inferred from the file's own header comment.)
-2. **Content as typed data.** `src/data/portfolio.ts` is the single source of truth for projects; the `Project` type in `src/types/index.ts` is the contract. This keeps the presentation layer generic.
-3. **CSS variables as the design system.** `src/index.css` defines the entire visual language (`--bg-primary`, `--accent`, `--font-*`, easing curves) using custom properties; components reference them inline or via classes. Tailwind is configured but the vast majority of styling is hand-written CSS.
-4. **Physics in JS, rendering in CSS.** The cube interpolates rotation with a manual spring-lerp inside `useAnimationFrame` and applies it to `motion.div` transforms — framerate-independent and layout-thrash-free (transform-only animation).
-5. **Media as video-first previews.** Project previews are muted, looping `.webm` walkthroughs that only play when ≥40% visible — a deliberate bandwidth/attention tradeoff.
+`MirrorCube` renders 26 cubies in top, middle, and bottom slices inside one `preserve-3d`
+scene. A visible-only animation frame steers the overall angle from cursor or device tilt,
+adds section and project-hover offsets, and pulses the internal shading. Click input
+spring-turns the top slice; after 30 seconds idle, the middle slice gets a two-degree
+micro-rotation.
 
 ---
 
-## Known Architectural Debt
+## 5. Media pipeline
 
-These are observations, not defects — recorded so future work is deliberate:
+Project walkthroughs are VP9 WebM, 1280 px wide, CRF 34, no audio:
 
-- **Repeated motion variants.** The `fadeUp` / `container` variant objects are duplicated verbatim in seven components. A shared `src/motion.ts` would remove the duplication.
-- **Single bundle, no code splitting.** All sections ship in one ~357 KB JS file; lazy-loading below-the-fold sections would reduce initial parse cost.
-- **Tailwind installed but mostly unused.** The theme is empty and nearly all styles are custom CSS; the Tailwind dependency currently adds config surface without much payoff.
-- **Unused template assets** (`src/assets/vite.svg`, `react.svg`, `hero.png`) ship in the repo.
-- **A stray 2.8 MB video** (`src/original-*.mp4`) sits in the source tree, unused (git status shows the same file deleted from `public/`).
-- **No tests and no CI** — there is no verification gate beyond `tsc -b` and `eslint` running locally.
-- **In-progress redesign.** The git index contains staged deletions of two legacy components (`CommercialEngagementCard.tsx`, `EnterpriseCaseCard.tsx`) and unstaged modifications — the working tree is ahead of `origin/main`.
+```bash
+ffmpeg -i source.webm -vf "scale=1280:-2:flags=lanczos" \
+  -c:v libvpx-vp9 -crf 34 -b:v 0 -row-mt 1 -cpu-used 4 -an out.webm
+```
 
-> Next: [Features](features.md) · [Performance](performance.md) · [Back to README](../README.md)
+Poster frames are single WebP stills pulled from the encoded file. Videos are
+`muted`, `loop`, `playsInline`, and only started while their card is in view; the poster
+holds the frame until then. `RDV.webm` had no poster and was pulled at 2 s.
+
+Logo SVGs in `public/brands/` are Simple Icons (CC0), self-hosted. `src/data/brands.ts`
+maps a technology name to `{ slug, color }`, and `slug: null` means "no released mark" →
+the monogram chip. Four slugs (`openai`, `playwright`, `capgemini`,
+`visualstudiocode`) are not published by Simple Icons; those render the chip rather than a
+404.
+
+---
+
+## 6. Build pipeline
+
+```text
+npm run build
+  → tsc -b            # project references; type errors fail the build
+  → vite build        # Rollup: React plugin, lazy route and near-viewport section chunks
+  → dist/
+```
+
+| Gate | Tool | Fails the build? |
+|---|---|---|
+| Type check | `tsc -b` | Yes |
+| Lint | `eslint .` (`npm run lint`) | No — run separately |
+| Tests | — | None exist |
+
+Tailwind 4 is installed and wired through PostCSS, but almost nothing uses it: the design
+system is `src/index.css`. It stays for utility escape hatches.
+
+---
+
+## 7. Decisions
+
+1. **Content is data, not JSX.** Adding a project is an edit to `src/data/portfolio.ts`.
+   Work section and total project counts derive from the data automatically.
+2. **One design-system file.** A 2,000-line `index.css` was chosen over CSS-in-JS or
+   component-scoped files because the whole surface is one visual language and tokens
+   need to be shared across sections. The cost is that unrelated rules live in one file;
+   the mitigation is the section banner comments.
+3. **Keep state close to its consumers.** The home-scoped CubeProvider owns the cube's
+   cross-section awareness; modal and section state stay local. See §2.
+4. **Interactions should stay legible.** The cube responds to cursor, phone tilt, section,
+   and project hover; the click action turns its top slice with a spring.
+5. **Lazy-load the expensive third party.** The Cal.com runtime loads only when the
+   scheduler is near the viewport, so the homepage never pays for it.
+6. **Self-host media, fonts, and logos.** No logo CDN or font origin. Cal.com is the only
+   third-party runtime integration, and it loads on `/contact` only when approached.
+7. **Honesty over spectacle.** Internal products get composed concept visuals and an
+   explicit *Internal Product* label instead of a fabricated screenshot.
+
+---
+
+## 8. Known debt
+
+| Item | Impact | Direction |
+|---|---|---|
+| `index.css` is one file | Hard to navigate at ~2,000 lines | Split by section only if it grows; tokens and section order are already stable |
+| Initial app chunk (~363 KB raw) | React, Router, and Motion are needed by the hero | Profile before replacing animation or routing dependencies |
+| Video payload (~4.9 MB) | Visitors who watch every card download every preview | Consider a media CDN or smaller alternate encodes if usage warrants it |
+| One static social image | All routes share the homepage OG image for static crawlers | Add per-route prerendering if route-specific sharing becomes important |

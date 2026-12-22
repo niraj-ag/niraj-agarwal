@@ -1,101 +1,93 @@
 # Performance
 
-This document covers how fast the site loads and runs, what optimization techniques exist today, where the **actual bottlenecks** are, and what a measurable plan for improvement looks like. All numbers below were measured from the current `dist/` build in this repo.
+Measured from the production build (`npm run build` → `dist/`). Numbers are from a local
+build on Windows; gzip figures are what a CDN actually sends.
 
 ---
 
-## Build Measured (from `dist/`)
+## 1. Current payload
 
-| Asset | Size (raw) | Notes |
-|---|---|---|
-| `index-BqgQaJD7.js` | **356.8 KB** | React 19 + Framer Motion + app code, single chunk, minified |
-| `index-l7kCyfWd.css` | **27.3 KB** | Full design system `index.css` |
-| `index.html` | 1.1 KB | Entry, font links, meta |
-| Media (.webm) | ~9.6 MB total | 4 walkthrough videos (RDV 3.6 MB, Freshera 3.1 MB, Console 1.8 MB, Ivy 0.8 MB) |
-| WebP posters/screenshots | ~300 KB total | 7 WebP for galleries / posters |
+| Asset | Raw | Gzip | Loaded |
+|---|---|---|---|
+| `index-*.js` (hero + shared runtime) | 372.72 KB | 120.09 KB | Initial |
+| `index-*.css` | 37.29 KB | 7.32 KB | Initial |
+| `Work-*.js` | 23.60 KB | 6.47 KB | Near the work section |
+| Other deferred sections and brand module | 10.09 KB total | 4.80 KB | Near each section |
+| `ContactPage-*.js` | 4.16 KB | 1.72 KB | On `/contact` |
+| `Cal.es-*.js` (embed loader) | 1.33 KB | 0.73 KB | When the scheduler is in view |
+| `public/` video previews | 4.87 MB | — | Per card, on approach |
+| Self-hosted fonts | 62.7 KB | — | Preloaded at page start |
 
-> **No web fonts measured above** — Google Fonts (Inter/Space Grotesk/JetBrains Mono) is loaded from a CDN at runtime.
-
-### First-load heuristic
-- HTML ≈ 1 KB — near-zero.
-- JS 356.8 KB single file **without route-level code splitting** → the largest single latency cost. Uncached transfer over 3G is roughly 1.5–3 s **before any hydration**.
-- CSS is small (27 KB) and the base font stack renders immediately.
+**Initial JS: 372.72 KB raw / 120.09 KB gzip. Initial CSS: 37.29 KB raw / 7.32 KB gzip.**
 
 ---
 
-## What the Code Optimizes On (already in place)
+## 2. What changed in the refinement pass
 
-| Technique | Where | Evidence |
-|---|---|---|
-| **Lazy media** | `ProjectVisual.tsx` | `<video preload="metadata">`, `<img loading="lazy">` |
-| **Video only on view** | `ProjectShowcaseCard.useVideoOnView()` | IntersectionObserver play/pause at ≥40% visible |
-| **Play only when needed** | same hook | `video.play().catch()` — deferred to scroll |
-| **transform-only animation** | `MirrorCube.tsx` | rotations via `motion.div` translate/rotate (no layout thrash) |
-| **Spring interpolation, not per-frame setState** | MirrorCube rAF | `useAnimationFrame` lerps refs; setState only on meaningful float delta |
-| **`backface-visibility` + `preserve-3d`** | cube faces | avoids reflows per face |
-| **Parallax disabled under reduced-motion** | `ProjectShowcaseCard` | reads `matchMedia('(prefers-reduced-motion: reduce)')` |
-| **Reduced-motion CSS block** | `index.css` (`@media (prefers-reduced-motion: reduce)`) | removes transitions + zoom transform |
-| **memo via `motion.div` variants** | sections | scroll-triggered `whileInView` reveal (only animates when visible) |
-
-So: the app is already thoughtful about **interaction performance**. The significant gaps are in the **load path and asset pipeline**, not the interaction hot-path.
-
----
-
-## Bottlenecks (ranked)
-
-### 1. Single ~357 KB JS bundle, no code splitting
-The whole site — hero, cube, three projects, modal, focus trap, gallery, explainers — all ships as one chunk. There's no router, so route-based splitting is out-of-box impossible; but **component-level lazy loading** would work: `React.lazy` for `Work`, `ProjectModal`, `ProjectGallery`, which only mount on scroll/hover/click.
-
-**Impact:** a smaller bundle needed for a fast LCP on mid-range devices. See [Roadmap in README](../README.md#roadmap).
-
-### 2. Media delivery (videos ~9.6 MB in `public/`)
-Three `.webm`s over 1.5 MB each. Even with `preload="metadata"`, the *moment* a project preview scrolls into view, the browser starts pulling the full file. A user scanning the work section can trigger ~3-4 MB of downloads.
-
-| Better | Win |
+| Change | Effect |
 |---|---|
-| Host video in a CDN (S3/Cloudflare R2 + Vercel CDN) | Regional edge, no cold hop |
-| Compress further via `ffmpeg -crf 32` balance | ~30-45% smaller |
-| Generate `poster` WebP (already present!) and use `poster`+`first-frame` technique | so video loads only when user clicks |
-
-### 3. First contentful paint vs. fonts
-Google Fonts `display=swap` is correct — but the browser must resolve CSS + font requests. Consider `preload` of the two main weights, or `unicode-range` subsets via the CSS2 API (already partially). Firefox-blocking: fonts in `<head>` are render-blocking to grok text; `font-display: swap` already mitigates invisible-text.
-
-### 4. No caching headers / service worker
-The static host controls HTTP cache: JS/CSS are content-hashed (`assets/index-*.{js,css}`) so `Cache-Control: immutable` + CDN edge caching is trivial to add. A service worker would make the site PWA-capable; currently none.
-
-### 5. Cube CPU/GPU usage
-CSS 3D with `perspective`, `preserve-3d`, 26 cubies × 6 faces ≈ 156 layered shadowed `div`s — a persistent WebGL/GPU workload on every frame. On low-end SoCs this is a quiet battery drain. Options: `will-change` hints are already implied (precomputed transforms), cap animation to when the cube is in viewport (cull via visibility), reduce shadow blur radius on mobile.
+| Re-encoded all four walkthroughs (VP9, 1280 px) | 9.15 MB → 4.87 MB (−47 %) |
+| Lazy `ContactPage` route | The booking route and its Cal.com runtime left the homepage bundle |
+| Two-stage `CalEmbed` (IntersectionObserver → dynamic `import()`) | The Cal.com script is not fetched unless the scheduler is approached |
+| Restored Mirror Cube | Keeps cursor, device tilt, section/project offsets, spring slice turn, and the visibility-gated animation frame |
+| `CursorSpotlight` writes a CSS variable instead of `setState` | Pointer movement no longer re-renders the tree |
+| Brand logos self-hosted | Removed N parallel requests to a logo CDN |
+| Self-hosted Space Grotesk and JetBrains Mono; system body stack | Removed Google Fonts CSS and font CDN requests |
+| Scroll listeners replaced by one `IntersectionObserver` per animated element | No layout thrash while scrolling |
+| Poster frame added for `RDV.webm` | No black flash before the video decodes |
+| Sections below the hero load on approach | Work and the lower page do not block the first interaction |
 
 ---
 
-## Rendering performance (frame budget)
+## 3. Where the weight still is
 
-- rAF loop only runs while `mode === "interactive"` — heroes idle when leaving the Hero section (mode constant, though; the loop still lives for the whole page mount because it re-renders via `setTime` every frame while mounted).
-  - ⚠️ *Currently the loop is mounted with App for its lifetime* — a genuine concern. Fix: gate rAF on `isVisible` (IntersectionObserver on the cube) or `document.visibilityState`.
+### Initial application JavaScript
+The current build emits a 372.72 KB initial chunk. React, React Router, and Framer Motion are
+used in the hero, so route splitting does not defer those shared libraries. If the
+initial transfer needs to shrink further:
 
-## Network Requests per page view
+- Drop `framer-motion` for CSS transitions plus an `IntersectionObserver` reveal helper —
+  the reveals are uniform (fade up 24 px), so a generic `data-reveal` attribute would
+  reproduce them with no library. The cube's pointer and turn motions can use CSS transforms.
+- Or swap to `motion/react`'s tree-shaken entry points and import only `motion`, `AnimatePresence`.
 
-| Request | Count | Sized |
+### Video
+4.87 MB of WebM is committed. It only downloads when a card approaches the viewport, and
+`preload="none"` keeps it from racing the page load, but a user who scrolls the whole work
+section still pulls every file.
+
+Options, in order of effort:
+
+1. Drop to 960 px wide for the two long walkthroughs.
+2. Serve AV1 (`libaom-av1`) with the WebM as fallback — typically 30–40 % smaller at equal
+   quality, better decode on modern hardware.
+3. Host on a CDN with range requests so scrubbing doesn't refetch.
+
+### Fonts
+Space Grotesk Variable and JetBrains Mono Variable are self-hosted Latin WOFF2 files
+(62.7 KB total), use `font-display: swap`, and are preloaded. Prose uses the system UI
+stack; the homepage makes no font-CDN request.
+
+---
+
+## 4. Measurement notes
+
+- **Lighthouse** — run against `npm run preview`, not the dev server; Vite's dev build is
+  unminified and unbundled and will report misleading numbers.
+- **The cube** — its faces are a bounded 3D scene. Screenshot the `.hero-cube-wrapper`
+  so the entire object, aura, and contact shadow remain visible.
+- **Scroll reveals** — content below the fold is at `opacity: 0` until it intersects. A
+  naive full-page screenshot will look empty; scroll the page or emulate
+  `prefers-reduced-motion: reduce` before capturing.
+
+---
+
+## 5. Budgets to defend
+
+| Metric | Budget | Rationale |
 |---|---|---|
-| HTML + JS + CSS | 3 | ~385 KB |
-| Google Fonts (CSS + fonts) | 2-4 | ~200-400 KB |
-| Simple Icons (per tech pill) | ~14-20 | ~30-100 KB total |
-| WebM videos (on-in-view) | up to 3 concurrently | 0.8–3.6 MB each |
-
-Best case initial: ~0.6 MB parsimonious. Worst case scroll-through-work: ~5-8 MB.
-
----
-
-## Recommendations (concrete)
-
-1. **Lazy-load App's below-fold sections** (`Work` heroes cube) with `React.lazy` + `Suspense` — instant major win on LCP.
-2. **Add `preload`/`fetchpriority` hints** to `Hero` (and the cube) so the critical above-fold bytes beat fonts.
-3. **Add `preload`/`fetchpriority` hints** for the above-fold bytes (hero + fonts).
-4. **Compress the largest videos** (RDV 3.6 MB → <1.5 MB bitrate cap).
-5. **CDN + immutable headers** for `dist/assets`.
-6. **Gate the cube's rAF loop on in-view** (IntersectionObserver) instead of page mount.
-7. **Move logos offline**: Simple Icons CDN adds N parallel requests; bundle a sprite from `public/icons.svg`.
-
-> Metrics tool note: no bundler visualizer and no Lighthouse configs are included; run `npx vite-bundle-visualizer` (dev dependency, not present) if you want a graph.
-
-> Next: [Security](security.md) · [Back to README](../README.md)
+| Initial JS (gzip) | ≤ 140 KB | Current 120.09 KB; leaves feature headroom |
+| Initial CSS (gzip) | ≤ 10 KB | Current 7.32 KB |
+| Media per project card | ≤ 2 MB | Largest walkthrough is 1.93 MB |
+| Cube animation updates | While visible | Its frame loop pauses when the cube leaves the viewport |
+| Lighthouse Performance (mobile, preview) | ≥ 90 | Current local run: 97 |

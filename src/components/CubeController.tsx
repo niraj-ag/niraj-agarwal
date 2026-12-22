@@ -1,3 +1,5 @@
+/* The provider and its hook intentionally live together as the cube API. */
+/* eslint-disable react-refresh/only-export-components */
 import {
   createContext,
   useContext,

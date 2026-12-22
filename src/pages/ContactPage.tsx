@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { motion } from "framer-motion";
+import { Link } from "react-router-dom";
 import Nav from "../components/Nav";
 import CursorSpotlight from "../components/CursorSpotlight";
 import Footer from "../components/Footer";
@@ -10,6 +11,7 @@ import {
   LINKEDIN_URL,
   RESUME_PATH,
 } from "../data/links";
+import { usePageMetadata } from "../hooks/usePageMetadata";
 
 const PAGE_TITLE = "Book a Call — Niraj";
 
@@ -39,13 +41,14 @@ const container = {
 };
 
 export default function ContactPage() {
+  usePageMetadata(PAGE_TITLE, "/contact");
+
   useEffect(() => {
-    document.title = PAGE_TITLE;
     window.scrollTo(0, 0);
   }, []);
 
   return (
-    <main className="page-shell">
+    <main className="page-shell" id="main">
       <CursorSpotlight />
       <Nav />
 
@@ -123,9 +126,9 @@ export default function ContactPage() {
           </motion.p>
         </motion.section>
 
-        <a href="/" className="contact-page-back">
+        <Link to="/" className="contact-page-back">
           ← Back to portfolio
-        </a>
+        </Link>
       </div>
 
       <Footer />

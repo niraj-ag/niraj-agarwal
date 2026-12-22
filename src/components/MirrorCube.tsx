@@ -121,7 +121,7 @@ export default function MirrorCube({
   const [smoothRotation, setSmoothRotation] = useState({ x: -20, y: 45 });
 
   // --- Idle timer for discovery micro-rotation ---
-  const lastInteractionRef = useRef(Date.now());
+  const lastInteractionRef = useRef(0);
   const idleMicroRotationRef = useRef(0);
 
   // --- Internal face depth pulse ---
@@ -135,6 +135,10 @@ export default function MirrorCube({
   // --- Hover state transitions ---
   const [hoverIntensity, setHoverIntensity] = useState(0);
   const hoverIntensityRef = useRef(0);
+
+  useEffect(() => {
+    lastInteractionRef.current = Date.now();
+  }, []);
 
   // Mouse tracking — capture target, not direct rotation
   useEffect(() => {

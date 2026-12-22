@@ -36,9 +36,9 @@ const container = {
   },
 };
 
-export default function Builder() {
+export default function Builder({ id }: { id?: string }) {
   return (
-    <section id="builder" className="section">
+    <section id={id} className="section">
       <motion.div
         initial="hidden"
         whileInView="show"

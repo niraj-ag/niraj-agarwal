@@ -183,7 +183,7 @@ export default function ProjectModal({ project, onClose }: Props) {
               <span className="showcase-status">
                 <span
                   className={`showcase-status-dot ${
-                    project.statusLabel === "Live"
+                    project.status === "live"
                       ? "showcase-status-dot--live"
                       : "showcase-status-dot--internal"
                   }`}

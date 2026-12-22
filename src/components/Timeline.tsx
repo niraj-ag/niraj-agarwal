@@ -19,11 +19,11 @@ const container = {
   },
 };
 
-export default function Timeline() {
+export default function Timeline({ id }: { id?: string }) {
   const current = timeline[0];
 
   return (
-    <section id="chapter" className="section">
+    <section id={id} className="section">
       <motion.div
         initial="hidden"
         whileInView="show"

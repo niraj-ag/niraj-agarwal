@@ -3,6 +3,7 @@ import { motion, useMotionValue, useSpring } from "framer-motion";
 import type { Project } from "../types";
 import { BrowserFrame } from "./ProjectVisual";
 import ProjectVisual from "./ProjectVisual";
+import { canAutoplayVideo } from "../utils/media";
 import TechPill, { CompanyBadge } from "./Brands";
 import { useCubeContext } from "./CubeController";
 
@@ -31,6 +32,11 @@ function useVideoOnView(
     if (!frame || !video) return;
 
     video.muted = true;
+
+    if (!canAutoplayVideo()) {
+      video.pause();
+      return;
+    }
 
     const play = () => video.play().catch(() => {});
     const pause = () => video.pause();
@@ -124,7 +130,7 @@ export default function ProjectShowcaseCard({ project, index, onOpen }: Props) {
           <span className="showcase-status">
             <span
               className={`showcase-status-dot ${
-                project.statusLabel === "Live"
+                project.status === "live"
                   ? "showcase-status-dot--live"
                   : "showcase-status-dot--internal"
               }`}

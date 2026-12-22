@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://niraj-agarwal.vercel.app/sitemap.xml

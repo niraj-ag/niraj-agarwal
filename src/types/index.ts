@@ -34,6 +34,7 @@ export type Project = {
   client: string;
   category: ProjectCategory;
   badge: string;
+  status: ProjectStatus;
   statusLabel: string;
   description: string;
   overview: string;
@@ -53,7 +54,6 @@ export type Project = {
 export type WorkSection = {
   id: string;
   label: string;
-  count: number;
   tagline: string;
   items: Project[];
 };

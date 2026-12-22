@@ -1,6 +1,8 @@
 # Deployment
 
-> **Important caveat:** the repository contains **no deployment configuration** — no Vercel/Netlify config, no GitHub Actions workflows, no Dockerfile, no `vercel.json`, and no CI/CD pipeline. The links inside the site's own project data go to Vercel-hosted URLs (e.g. `freshera.vercel.app`), which strongly suggests this project is deployed to Vercel manually or via an uncommitted platform config — but that hosting choice is **inferred, not confirmed**, from the repo.
+The repository contains a Vercel SPA rewrite (`vercel.json`) and a GitHub Actions
+frontend-check workflow. No production deployment credentials or deploy job are stored in
+the repo; the host and production promotion remain platform-managed.
 
 This document therefore covers the static-build reality of the app plus concrete, copy-paste instructions for the most common targets.
 
@@ -14,7 +16,7 @@ This document therefore covers the static-build reality of the app plus concrete
 | Output | `dist/` — static site (HTML + hashed JS/CSS + everything in `public/`) |
 | Preview | `npm run preview` |
 | Environment variables | **None.** No `.env`, no `process.env` usage anywhere. Zero backend, zero keys. |
-| CI | Not present in repo |
+| CI | `.github/workflows/frontend.yml` runs lint, Vitest, build, and Playwright smoke checks |
 | Container | None |
 
 `base` is default (`/`) in `vite.config.ts`, so the app deploys at domain root.
@@ -43,7 +45,9 @@ npm run build        # type-check (tsc -b) then bundle (vite build)
 npm run preview      # serve ./dist locally, usually at http://localhost:4173
 ```
 
-> Because `tsc -b` runs first, any TypeScript error **fails the whole build** — that's the safety gate that normally replaces tests.
+`tsc -b` runs before Vite bundles the site, so TypeScript errors fail the build. Run
+`npm run test` for the Vitest checks and `npm run test:e2e` after a build for the
+Playwright production-preview checks.
 
 ---
 
@@ -75,25 +79,14 @@ Vite defaults to root-relative paths. For a `username.github.io/repo/` sub-path 
 
 ## CI/CD
 
-**Not present.** There are no workflow files under `.github/`. Recommended baseline if you add CI:
+`.github/workflows/frontend.yml` runs on pushes and pull requests. It executes:
 
-```yaml
-# .github/workflows/ci.yml — suggested starting point (not in repo)
-name: CI
-on:
-  push: { branches: [main] }
-  pull_request:
-jobs:
-  ci:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run build
-```
+1. `npm ci`
+2. `npm audit`
+3. `npm run lint`
+4. `npm run test`
+5. `npm run build`
+6. Install Chromium and run `npm run test:e2e`
 
 ---
 
@@ -125,7 +118,7 @@ Keep `dist/` out of git (it's already git-ignored) — never hand-edit deployed 
 |---|---|
 | `dist/` is a folder of original files | `vite build` output — deploy `dist/` itself |
 | Blank page on GitHub Pages | root-relative `base`; set `base: './'` |
-| Fonts look wrong | Google Fonts blocked by network; add system-font fallbacks |
+| Fonts look wrong | Confirm the self-hosted WOFF2 files exist in `public/fonts/`; the body stack falls back to system UI |
 | Older browser, white page | Build targets modern browsers (`es2023`); use Vite build target `es2017` if needed |
 | `vercel` doesn't pick the right framework | Explicitly choose Vue—React preset + set build/output to `dist` |
 

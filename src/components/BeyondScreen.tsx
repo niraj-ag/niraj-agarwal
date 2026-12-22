@@ -29,9 +29,9 @@ const container = {
   },
 };
 
-export default function BeyondScreen() {
+export default function BeyondScreen({ id }: { id?: string }) {
   return (
-    <section id="beyond" className="section">
+    <section id={id} className="section">
       <motion.div
         initial="hidden"
         whileInView="show"

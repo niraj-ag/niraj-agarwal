@@ -3,7 +3,7 @@
 A feature-by-feature walkthrough of the Niraj portfolio site, with the implementation files, behavior, and screenshots. Everything is inferred from the source code.
 
 - [Feature Matrix](#feature-matrix)
-- [1. Hero and Interactive Mirror Cube](#1-hero-and-interactive-mirror-cube)
+- [1. Hero and the Cube](#1-hero-and-the-cube)
 - [2. Section-Aware Scroll Indicators](#2-section-aware-scroll-indicators)
 - [3. The Builder Principles](#3-the-builder-principles)
 - [4. Selected Work with Project Cards](#4-selected-work-with-project-cards)
@@ -20,48 +20,56 @@ A feature-by-feature walkthrough of the Niraj portfolio site, with the implement
 
 | # | Feature | Files | Interactive | Notes |
 |---|---|---|---|---|
-| 1 | Hero + Mirror Cube | `Hero.tsx`, `MirrorCube.tsx`, `CubeController.tsx` | Yes (drag, click, gyro) | Signature 3D cube, 26 cubies |
-| 2 | Scroll indicators | `Header`, `App.tsx`, `CubeController.tsx` | Yes (auto-highlight) | Observes section visibility |
+| 1 | Hero + cube | `Hero.tsx`, `MirrorCube.tsx`, `CubeController.tsx` | Yes (cursor, click, phone tilt) | Three-slice Mirror Cube responds to sections and project hover |
+| 2 | Section navigation | `Nav.tsx`, `App.tsx` | Yes (scroll, drawer, keyboard) | Real routes to `/#section`; focus-trapped drawer |
 | 3 | The Builder | `Builder.tsx` | No | 3 principles, stagger reveal |
 | 4 | Project cards | `Work.tsx`, `ProjectShowcaseCard.tsx` | Yes (hover, click) | 5 projects in 2 groups |
 | 5 | Video previews | `ProjectShowcaseCard.tsx`, `ProjectVisual.tsx` | Yes (auto play/pause) | WebM, plays at 40% visibility |
 | 6 | Project modal | `ProjectModal.tsx` | Yes (Escape, click-out, focus trap) | Full project details |
 | 7 | Lightbox gallery | `ProjectGallery.tsx` | Yes (arrows, Esc) | WebP screenshots per project |
-| 8 | Tools of Choice | `TechStack.tsx`, `Brands.tsx` | No | Simple Icons CDN logos |
+| 8 | Tools of Choice | `TechStack.tsx`, `Brands.tsx` | No | Self-hosted brand SVGs in `public/brands`, monogram fallback |
 | 9 | Current Chapter | `Timeline.tsx` | No | Career timeline data |
 | 10 | Beyond The Screen | `BeyondScreen.tsx` | No | Passions + impact |
 
 ---
 
-## 1. Hero and Interactive Mirror Cube
+## 1. Hero and the Cube
 
-**Files:** `src/components/Hero.tsx`, `src/components/MirrorCube.tsx`, `src/components/CubeController.tsx`
+**Files:** `src/components/Hero.tsx`, `src/components/MirrorCube.tsx`
 
-The opening section. Two rows of typography ("NIRAJ — Product / Software / Design" eyebrow, huge name, role line), a CTA ("Let's talk"), and the Mirror Cube on the right.
+The hero combines the name and positioning statement with the graphite Mirror Cube. Its
+26 cubies form three proportioned slices. Cursor and device orientation steer the overall
+angle; scroll section and project-card hover state add small slice offsets. Clicking the
+cube turns the top slice with a spring and returns it to place. A subtle middle-slice
+micro-rotation starts after 30 seconds without interaction. The animation frame is gated
+by viewport visibility.
 
-The cube is the interactive centerpiece:
-
-- **26 cubies** (3×3×3 minus center), each with an inner mirrored face — 156 faces total, 78 mirrored.
-- Rotation driven by a **spring-lerp** inside `useAnimationFrame`, independent of framerate.
-- **Drag** (mouse/touch) rotates; movement eases back with spring physics.
-- **Click/tap** performs a 90° slice turn and returns to rest.
-- **Idle behavior:** auto-rotates after ~30 s of inactivity.
-- **Gyroscope (mobile):** relative device tilt mapped to rotation — gated behind an iOS permission request (via `requestGyroPermission`, triggered by user gesture).
-- The cube is a "mirror" — mirrored inner faces reflect the environment (per the source comment, it is a visual metaphor for the brand).
-
-The cube's rotation state is **global** (`CubeProvider`), so the cube reacts to scroll section and hovered project.
-
-**Screenshots:** The hero cannot be captured from `public/` because the cube is rendered live — `public/` only contains project media. See [Known Limitations](../README.md#known-limitations).
+Below-the-fold sections load as separate chunks shortly before entering view; their
+anchor elements remain available for direct hash navigation while they load.
 
 ---
 
-## 2. Section-Aware Scroll Indicators
+## 2. Navigation and section links
 
-**Files:** `src/components/Header.tsx`, `src/App.tsx`, `src/components/CubeController.tsx`
+**Files:** `src/components/Nav.tsx`, `src/App.tsx`
 
-The fixed header shows the active section name; the navigation highlights the section currently in view. An `IntersectionObserver` inside `CubeProvider` watches every section and publishes `activeSection`. The nav links scroll to `#hero`, `#work`, etc. via anchor + `scrollIntoView`.
+A sticky header with the wordmark, four section links, a Contact route link, and a
+primary "Book a Call" action.
 
-Also published into the cube context, so the cube's slice offsets change per section (per `SECTION_OFFSETS` in `MirrorCube.tsx`).
+- Section links are **real routes** (`/#work`), so they resolve from `/contact` too. On
+  the home route the click is intercepted: it scrolls in place and updates the hash with
+  `history.replaceState`, avoiding a page remount.
+- `ScrollToHash` in `App.tsx` applies a hash after a route change (one frame later, so the
+  target exists).
+- The active route is marked with `nav-link--active` via `NavLink`.
+- A skip link is the first focusable element on the page.
+- The mobile drawer is a labelled `role="dialog"` with `aria-modal`, `aria-expanded` on the
+  toggle, focus moved in on open, `Tab` trapping, `Esc` to close, body scroll locked, and
+  focus returned to the toggle.
+
+The header does not highlight "the section you are in" — the page has four short sections
+and a sticky indicator that changes while you scroll adds noise without adding an
+affordance. The cube stays in the hero and reflects the active section and hovered work.
 
 ---
 
@@ -69,7 +77,9 @@ Also published into the cube context, so the cube's slice offsets change per sec
 
 **Files:** `src/components/Builder.tsx`
 
-A content section titled "The Builder" with three principles ("Ship the prototype first", "Own the outcome", "Design is a conversation" — as present in the source). Cards fade/stagger in via Framer Motion. No interaction beyond reveal.
+A content section titled "The Builder" with three principles: Product Thinking, Engineering
+Rigor, Relentless Execution. Cards fade and stagger in via Framer Motion; no interaction
+beyond the reveal.
 
 ---
 
@@ -79,21 +89,24 @@ A content section titled "The Builder" with three principles ("Ship the prototyp
 
 The portfolio: **5 projects** in two groups:
 
-| Group | Projects |
-|---|---|
-| Enterprise AI | Hivemind (production AI ops), Aether AI (finance research agent) |
-| Commercial | Freshera Studio, Freshera Console, Ivy Hotel |
+| Group | Projects | Status |
+|---|---|---|
+| Enterprise AI | RDV AI (requirement → full UX deliverable suite), Xsight (accessibility & usability auditing) | Internal product |
+| Commercial | FreshEra Studio Website, FreshEra Console, Ivy Hotel Website | Live |
 
 Each card shows:
 
-- Project name, description, tags (tech pills), company badge.
-- A **visual** — video preview (webm) or branded tile.
-- **Hover behavior:** parallax image tilt, and the **cube in the hero** rotates to the project's offset (the `hoveredProjectIndex` → cube link).
-- Click opens the full modal.
+- Project name, client, year, role, description, tech pills, and a status chip
+  (`Live` / `Internal Product`) chosen from the typed `status` field.
+- A **visual** — a browser-framed video preview for live products, or a concept tile for
+  internal ones.
+- **Hover:** border and preview-veil change only. Cards do not scale; the cube has its
+  own scroll, pointer, and project-hover responses.
+- Click opens the full case-study modal.
 
 **Data:** all from `src/data/portfolio.ts`.
 
-**Screenshot:** freshera-studio.webm, freshera-console.webm, ivy-hotel.webm (see [Screenshots](../README.md#screenshots)).
+**Media:** the walkthroughs and stills live in `public/` and are listed in the project data.
 
 ---
 
@@ -101,7 +114,11 @@ Each card shows:
 
 **Files:** `src/components/ProjectShowcaseCard.tsx`, `src/components/ProjectVisual.tsx`
 
-Muted, looped, `preload="metadata"` `.webm` videos. An `IntersectionObserver` starts/stops playback when the card is ~40% in view. Video is the primary preview; the `.webp` files act as posters/fallbacks.
+Muted, looped, `playsInline` `.webm` videos with poster frames. An `IntersectionObserver`
+starts playback when the card approaches the viewport and pauses it when it leaves; the
+poster holds the first frame until then, so there is no black flash. Video is the primary
+preview for live products; stills in `public/*.webp` serve as thumbnails in the modal
+gallery.
 
 **Screenshots:** freshera-studio.webm, freshera-console.webm, ivy-hotel.webm.
 
@@ -134,7 +151,14 @@ Each project has a thumbnail strip (from the `gallery` field in `portfolio.ts`).
 
 **Files:** `src/components/TechStack.tsx`, `src/components/Brands.tsx`
 
-"Tools of Choice" — a grid of logos fetched from the **Simple Icons CDN** (`cdn.simpleicons.org`) using brand slugs from `src/data/brands.ts`. Each logo is tinted with its brand color; failures fall back to a monogram letter. Includes `TechPill` and `CompanyBadge` presentational helpers.
+"Tools of Choice" — four cards (Build, Design, Ship, Operate), each a list of tools with a
+logo, a name, and a one-line description. Logos are **self-hosted SVGs** from
+`public/brands/`, resolved through `src/data/brands.ts` (`{ slug, color }`).
+
+A brand whose mark is not published (`openai`, `playwright`, `capgemini`,
+`visualstudiocode`) sets `slug: null` and renders a designed monogram chip — a bordered
+accent tile with the initial — so there is never a broken image and never a fabricated
+logo. `TechPill` and `CompanyBadge` expose the same resolution as presentational helpers.
 
 ---
 

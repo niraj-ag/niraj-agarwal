@@ -1,20 +1,29 @@
-import { useEffect, useRef, useState } from "react";
-import Cal, { getCalApi } from "@calcom/embed-react";
+import { useEffect, useRef, useState, type ComponentType, type CSSProperties } from "react";
 
 const NAMESPACE = "niraj-ag";
 const CAL_LINK = "niraj-ag";
 
+type CalWidget = ComponentType<{
+  namespace: string;
+  calLink: string;
+  style?: CSSProperties;
+}>;
+
 /**
  * Inline Cal.com scheduler — the full booking page (all event types).
  *
- * Rendered on the dedicated /contact page. The iframe is the heaviest
- * third-party asset on the site, so it is mounted lazily — only once the
- * element gets close to the viewport. The container reserves its full height
- * from the start, so the calendar never shifts the layout when it appears.
+ * Two-stage lazy loading:
+ *   1. the element only mounts when it is near the viewport, and
+ *   2. the Cal.com runtime itself is imported dynamically, so it never ships
+ *      in the same chunk as the rest of the contact page.
+ *
+ * The container reserves its full height from the start, so the calendar never
+ * shifts the layout when it appears.
  */
 export default function CalEmbed() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [mounted, setMounted] = useState(false);
+  const [Widget, setWidget] = useState<CalWidget | null>(null);
 
   useEffect(() => {
     const node = containerRef.current;
@@ -36,9 +45,13 @@ export default function CalEmbed() {
 
   useEffect(() => {
     if (!mounted) return;
+    let cancelled = false;
 
     (async () => {
-      const cal = await getCalApi({ namespace: NAMESPACE });
+      const mod = await import("@calcom/embed-react");
+      if (cancelled) return;
+
+      const cal = await mod.getCalApi({ namespace: NAMESPACE });
       cal("ui", {
         theme: "dark",
         hideEventTypeDetails: false,
@@ -55,13 +68,25 @@ export default function CalEmbed() {
           },
         },
       });
+
+      setWidget(() => mod.default as unknown as CalWidget);
     })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [mounted]);
 
   return (
     <div ref={containerRef} className="cal-embed">
       <div className="cal-embed-frame">
-        {!mounted ? (
+        {Widget ? (
+          <Widget
+            namespace={NAMESPACE}
+            calLink={CAL_LINK}
+            style={{ width: "100%", height: "100%", overflow: "scroll" }}
+          />
+        ) : (
           <div className="cal-skeleton" aria-hidden="true">
             <div className="cal-skeleton-row">
               <span className="cal-skeleton-chip" />
@@ -78,12 +103,6 @@ export default function CalEmbed() {
               ))}
             </div>
           </div>
-        ) : (
-          <Cal
-            namespace={NAMESPACE}
-            calLink={CAL_LINK}
-            style={{ width: "100%", height: "100%", overflow: "scroll" }}
-          />
         )}
       </div>
     </div>

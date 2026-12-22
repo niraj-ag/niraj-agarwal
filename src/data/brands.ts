@@ -1,9 +1,9 @@
-// Open-source brand icons served from the Simple Icons CDN (CC0).
-// Slugs map to https://simpleicons.org/ — colors are brand-hex; logos that are
-// dark on dark get overridden to light tones. Missing slugs fall back to text.
+// Self-hosted brand marks in /public/brands (Simple Icons, CC0).
+// Nothing is fetched from a third party at runtime: if a brand is not in the
+// local set, `slug: null` renders a monogram chip instead of a broken image.
 
 export type Brand = {
-  /** Simple Icons slug; null renders the monogram fallback instead of a CDN hit. */
+  /** File in /public/brands (without extension); null renders the monogram. */
   slug: string | null;
   color?: string;
 };
@@ -21,6 +21,7 @@ export const TECH_BRANDS: Record<string, Brand> = {
   Zapier: { slug: "zapier", color: "FF4F00" },
   Vercel: { slug: "vercel", color: "FFFFFF" },
   "Node.js": { slug: "nodedotjs", color: "5FA04E" },
+  Node: { slug: "nodedotjs", color: "5FA04E" },
   Express: { slug: "express", color: "FFFFFF" },
   "Express.js": { slug: "express", color: "FFFFFF" },
   Java: { slug: null, color: "F89820" },
@@ -30,10 +31,11 @@ export const TECH_BRANDS: Record<string, Brand> = {
   GitHub: { slug: "github", color: "FFFFFF" },
   Postman: { slug: "postman", color: "FF6C37" },
   "IntelliJ IDEA": { slug: "intellijidea", color: "FFFFFF" },
-  "VS Code": { slug: "visualstudiocode", color: "007ACC" },
+  "VS Code": { slug: null, color: "007ACC" },
   "Claude API": { slug: "anthropic", color: "D97757" },
-  "OpenAI API": { slug: "openai", color: "10A37F" },
-  Playwright: { slug: "playwright", color: "2EAD33" },
+  Claude: { slug: "anthropic", color: "D97757" },
+  "OpenAI API": { slug: null, color: "10A37F" },
+  Playwright: { slug: null, color: "2EAD33" },
   "Google Maps": { slug: "googlemaps", color: "4285F4" },
   Git: { slug: "git", color: "F05032" },
   Docker: { slug: "docker", color: "2496ED" },
@@ -45,5 +47,5 @@ export const TECH_BRANDS: Record<string, Brand> = {
 };
 
 export const COMPANY_BRANDS: Record<string, Brand> = {
-  "Capgemini Design Practice": { slug: "capgemini" },
+  "Capgemini Design Practice": { slug: null, color: "0070AD" },
 };

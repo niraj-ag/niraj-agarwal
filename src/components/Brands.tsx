@@ -18,11 +18,9 @@ export function BrandLogo({
   size?: number;
 }) {
   const brand = TECH_BRANDS[name];
-  const color = brand?.color ?? "71717A";
-  const rawSrc = brand?.slug
-    ? `https://cdn.simpleicons.org/${brand.slug}/${color}`
-    : undefined;
+  const rawSrc = brand?.slug ? `/brands/${brand.slug}.svg` : undefined;
   const { src, onError } = useLogo(rawSrc);
+
   if (src) {
     return (
       <span className="brand-logo" aria-hidden="true">
@@ -32,6 +30,7 @@ export function BrandLogo({
           width={size}
           height={size}
           loading="lazy"
+          decoding="async"
           onError={onError}
           style={{ width: size, height: size }}
         />
@@ -39,13 +38,14 @@ export function BrandLogo({
     );
   }
 
-  // Monogram fallback — keeps rows visually aligned for tools without a
-  // brand icon (SQL, CI/CD, Agile/Scrum, …) and when the CDN is unreachable.
+  // Monogram chip — used for tools without a released brand mark (Java, AWS,
+  // CI/CD, …). Deliberately styled so it reads as intentional, not as a
+  // missing image, and never fabricates someone else's logo.
   return (
     <span
       className="brand-logo brand-logo-fallback"
       aria-hidden="true"
-      style={{ width: size, height: size, fontSize: size * 0.58 }}
+      style={{ width: size, height: size, fontSize: size * 0.5 }}
     >
       {name.charAt(0)}
     </span>
@@ -63,14 +63,10 @@ export default function TechPill({ name }: { name: string }) {
 
 export function CompanyBadge({ name }: { name: string }) {
   const brand = COMPANY_BRANDS[name];
-  const color = brand?.color ?? "FFFFFF";
-  const { src, onError } = useLogo(
-    brand?.slug
-      ? `https://cdn.simpleicons.org/${brand.slug}/${color}`
-      : undefined
-  );
+  const rawSrc = brand?.slug ? `/brands/${brand.slug}.svg` : undefined;
+  const { src, onError } = useLogo(rawSrc);
 
-  if (brand && src) {
+  if (src) {
     return (
       <img
         className="company-logo"

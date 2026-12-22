@@ -1,13 +1,12 @@
 ﻿import type { WorkSection } from "../types";
 
 // Optimized media in /public: WebM (VP9) recordings + WebP screenshots.
-// Rough total payload ~9 MB vs ~204 MB of originals.
+// Optimized videos total about 4.9 MB, down from about 9.2 MB.
 
 export const workSections: WorkSection[] = [
   {
     id: "enterprise-ai",
     label: "Enterprise AI",
-    count: 2,
     tagline:
       "Enterprise internal products engineered inside Capgemini's design practice — showcased with concept visuals, architecture and features.",
     items: [
@@ -17,6 +16,7 @@ export const workSections: WorkSection[] = [
         client: "Capgemini Design Practice",
         category: "enterprise-ai",
         badge: "Enterprise AI",
+        status: "internal",
         statusLabel: "Internal Product",
         description:
           "An AI copilot that turns client requirements into research, personas, journeys, wireframes and interactive prototypes.",
@@ -48,8 +48,8 @@ export const workSections: WorkSection[] = [
           "Wireframes",
           "Prototype",
         ],
-        preview: { type: "video", src: "/RDV.webm" },
-        gallery: [{ type: "video", src: "/RDV.webm" }],
+        preview: { type: "video", src: "/RDV.webm", poster: "/rdv1.webp" },
+        gallery: [{ type: "video", src: "/RDV.webm", poster: "/rdv1.webp" }],
         actionPrimary: { label: "View Showcase", type: "modal" },
       },
       {
@@ -58,6 +58,7 @@ export const workSections: WorkSection[] = [
         client: "Capgemini Design Practice",
         category: "enterprise-ai",
         badge: "Enterprise AI",
+        status: "internal",
         statusLabel: "Internal Product",
         description:
           "AI accessibility & usability auditing for websites and Figma designs — WCAG and Nielsen in ~20 seconds.",
@@ -89,7 +90,6 @@ export const workSections: WorkSection[] = [
   {
     id: "commercial-products",
     label: "Commercial Products",
-    count: 3,
     tagline:
       "Production software shipped for real businesses — each deliverable engineered to solve a distinct problem.",
     items: [
@@ -99,6 +99,7 @@ export const workSections: WorkSection[] = [
         client: "FreshEra",
         category: "commercial-products",
         badge: "Web Product",
+        status: "live",
         statusLabel: "Live",
         description:
           "Marketing site and lead engine for a creative technology studio.",
@@ -134,6 +135,7 @@ export const workSections: WorkSection[] = [
         client: "FreshEra",
         category: "commercial-products",
         badge: "SaaS Platform",
+        status: "live",
         statusLabel: "Live Product",
         description:
           "The operating system running the studio — CRM, projects, invoices, analytics and client portal in one workspace.",
@@ -176,6 +178,7 @@ export const workSections: WorkSection[] = [
         client: "Ivy Hotels",
         category: "commercial-products",
         badge: "Web Product",
+        status: "live",
         statusLabel: "Live",
         description:
           "Production hospitality website with a structured WhatsApp booking workflow.",

@@ -1,23 +1,40 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 
-/** Subtle radial light that follows the cursor — desktop only. */
+const SPOT_SIZE = 600;
+
+/** Subtle radial light that follows the cursor — desktop only, no React state. */
 export default function CursorSpotlight() {
-  const [mousePos, setMousePos] = useState({ x: -1000, y: -1000 });
+  const ref = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const updateMousePosition = (e: MouseEvent) => {
-      setMousePos({ x: e.clientX, y: e.clientY });
+    const node = ref.current;
+    if (!node) return;
+    if (!window.matchMedia("(pointer: fine)").matches) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    let frame = 0;
+    let x = -SPOT_SIZE;
+    let y = -SPOT_SIZE;
+
+    const paint = () => {
+      frame = 0;
+      node.style.setProperty("--spot-x", `${x}px`);
+      node.style.setProperty("--spot-y", `${y}px`);
     };
-    window.addEventListener("mousemove", updateMousePosition);
-    return () => window.removeEventListener("mousemove", updateMousePosition);
+
+    // Coalesce pointer events to one write per frame — no re-renders.
+    const onMove = (event: MouseEvent) => {
+      x = event.clientX;
+      y = event.clientY;
+      if (!frame) frame = requestAnimationFrame(paint);
+    };
+
+    window.addEventListener("mousemove", onMove, { passive: true });
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, []);
 
-  return (
-    <div
-      className="cursor-spotlight"
-      style={{
-        background: `radial-gradient(600px at ${mousePos.x}px ${mousePos.y}px, rgba(91, 140, 255, 0.015), transparent 80%)`,
-      }}
-    />
-  );
+  return <div ref={ref} className="cursor-spotlight" aria-hidden="true" />;
 }

@@ -14,8 +14,8 @@ A security review of the repository as it stands today. The honest headline: **t
 | CSRF | **N/A** | No state-changing endpoints |
 | Auth / Sessions | **N/A** | No logins, no tokens, no cookies |
 | Secrets exposure | **Low** | No `.env`, no API keys committed (verified via grep) |
-| Dependency supply chain | **Medium** | 3 direct + 15 dev deps pulled from npm registry at build time; no lockfile CI pinning enforced, no audit gate |
-| External CDN trust | **Medium** | Fonts + brand logos loaded from third-party origins |
+| Dependency supply chain | **Low** | Lockfile install is enforced in CI, and the current `npm audit` check reports no known vulnerabilities |
+| External CDN trust | **Low** | Fonts, media, and brand marks are local; Cal.com loads only on the contact route |
 
 ---
 
@@ -35,23 +35,26 @@ A security review of the repository as it stands today. The honest headline: **t
 - `grep -rn "process.env\|import.meta.env" src/` → 0 hits
 - `grep -rn "localStorage\|document.cookie" src/` → 0 hits (state is all in-memory React)
 - No `fetch(`/`axios`/WebSocket anywhere → no client-server trust boundary to attack
-- The only `window` external input: `deviceorientation` (permission-gated on iOS) and mouse/touch events
+- Browser input includes pointer, touch, viewport, and device-orientation events. On iOS,
+  orientation access is requested from a cube interaction; readings stay on-device.
 
 ---
 
 ## Recommendations (ranked by value)
 
-### 1. Dependency audit gate (Medium → high value)
-Lockfile exists (`package-lock.json`) — enforce it with `npm ci` in CI, and run `npm audit --omit=dev` periodically. Add a `predeploy` step if CI is introduced:
+### 1. Dependency audit gate (implemented)
+The workflow uses the committed lockfile with `npm ci` and runs `npm audit`. The current
+audit reports zero known vulnerabilities. Run the production-only form periodically when
+reviewing a deployment:
 
 ```bash
 npm audit --omit=dev
 ```
 
-### 2. Supply-chain hygiene for the media CDN
-`public/` media is self-hosted (good). Brand logos come from `cdn.simpleicons.org` — a third party could, in theory, serve different bytes tomorrow. Options:
-- Acceptable for a portfolio, but add `crossorigin` + `referrerpolicy="no-referrer"` to the `<img>`s in `Brands.tsx` (cheap).
-- Long-term: inline the ~24 icons as SVGs (they're all in `public/icons.svg` already, unused).
+### 2. Supply-chain hygiene for media and logos
+`public/` media is self-hosted, and so are the brand marks: `public/brands/*.svg` (26 files) are served from the same origin, so no third party can swap a logo and no runtime request leaves the site. `src/data/brands.ts` maps technology names to those local files; brands without a published mark render a monogram chip instead of a remote fallback.
+
+The remaining runtime third party is Cal.com (the booking widget, loaded only on `/contact` when the scheduler is in view). Fonts, media, and brand marks are served locally.
 
 ### 3. If a contact form / backend is ever added (this is where the real surface appears)
 - **Validate server-side** (zod) — never trust the client.
@@ -65,11 +68,11 @@ Once deployed to any CDN/Vercel/Netlify, set:
 
 | Header | Value |
 |---|---|
-| `Content-Security-Policy` | `default-src 'self'; img-src 'self' data: https://cdn.simpleicons.org; font-src https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; media-src 'self'; script-src 'self'` |
+| `Content-Security-Policy` | `default-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self'; script-src 'self' https://app.cal.com; frame-src https://app.cal.com; connect-src 'self' https://app.cal.com` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
 | `X-Content-Type-Options` | `nosniff` |
 | `X-Frame-Options` | `DENY` |
-| `Permissions-Policy` | `gyroscope=(self)` (the cube uses the gyro — allow self) |
+| `Permissions-Policy` | `gyroscope=(self)` (the cube reads device orientation locally) |
 
 > ⚠️ `'unsafe-inline'` for styles is needed because styles are injected inline by React/Framer Motion; `script-src 'self'` is safe because no CDN scripts are used.
 
@@ -78,14 +81,15 @@ Static hosts do this by default; just confirm on the dashboard. No mixed-content
 
 ### 6. Privacy notes
 - No analytics scripts exist (good for privacy).
-- The device gyroscope permission prompt appears on iOS after a tap — that's a user-gesture-gated permission, standard, no data leaves the device.
+- Device orientation data is read only in memory for cube tilt; it is not sent or stored.
 
 ---
 
 ## Honest Limitations
 
-- No automated security scanning is configured (no CodeQL, no Dependabot) — the repo has zero `.github` workflows.
-- `favicon.svg`/`icons.svg` are self-authored; no third-party blobs in `public/`.
+- Dependency vulnerabilities are checked by the frontend workflow with `npm audit`;
+  CodeQL and Dependabot are not configured.
+- `favicon.svg`, `og.png`, and `public/brands/*.svg` are a mix of self-authored and CC0 Simple Icons assets — no third-party requests at runtime.
 - If the site is later deployed to GitHub Pages, ensure the Pages origin's CSP isn't nullified — Pages applies no CSP by default, so the header recommendations above are the mitigation.
 
 > Next: [Deployment](deployment.md) · [Back to README](../README.md)

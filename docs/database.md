@@ -73,7 +73,7 @@ The authoritative schema is `src/types/index.ts`. It exports:
 - `TimelineItem` — career chapter
 - `ProjectStatus`, `ProjectCategory` — literal unions that give autocomplete + exhaustiveness
 
-**Why this design:** every consumer (card, modal, gallery, cube offset, browser-frame URL) reads the same object. TypeScript guarantees that a content edit can't silently break a renderer at build time (`tsc -b` fails the build on type errors).
+**Why this design:** every project consumer (card, modal, gallery, and browser-frame URL) reads the same project content. The cube is independent of project data. TypeScript guarantees that a content edit can't silently break a renderer at build time (`tsc -b` fails the build on type errors).
 
 ---
 

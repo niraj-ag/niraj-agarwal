@@ -22,7 +22,7 @@ There is no `express`, `node:http`, serverless function, or edge function anywhe
 1. `GET /` → `index.html`
 2. `GET /assets/*.{js,css}` → the compiled bundle
 3. `GET /<public-file>` → media, favicon, resume (see failure notes)
-4. Third-party: Google Fonts, Simple Icons CDN (`cdn.simpleicons.org`)
+4. Third-party: Cal.com — only on `/contact` when the scheduler approaches
 
 ---
 
@@ -66,7 +66,7 @@ flowchart LR
 
 ## Typed Contract (Project Content)
 
-The `Project` type in `src/types/index.ts` is the schema every card, modal and cube maps to:
+The `Project` type in `src/types/index.ts` is the schema every card and modal maps to:
 
 ```ts
 type Project = {
@@ -75,7 +75,8 @@ type Project = {
   client: string;      // company monogram/logos
   category: "enterprise-ai" | "commercial-products";
   badge: string;       // pill text
-  statusLabel: string; // "Live" | "Internal Product"
+  status: "live" | "internal"; // presentation semantics
+  statusLabel: string; // human-readable chip text
   description: string; description
   overview: string;    // modal overview
   note?: string;
@@ -101,7 +102,7 @@ type ProjectVideo = { type: "video"; src: string; poster?: string };
 
 `ProjectVisual.tsx` is the renderer switch: `branded` → `BrandedTile`, `video` → `<video>`, `media` → `<img>`. A single project can mix types (e.g. gallery starts with images and ends with a video).
 
-**Authoring a project = editing one object** in `portfolio.ts` + adding media to `public/`. No component change required — the entire showcase, modal, gallery, stats and cube hover offset are derived.
+**Authoring a project = editing one object** in `portfolio.ts` + adding media to `public/`. No component change required — the entire showcase, modal, gallery, stats and status chip are derived.
 
 ---
 
@@ -109,8 +110,9 @@ type ProjectVideo = { type: "video"; src: string; poster?: string };
 
 | Service | Endpoint | Used for | Failure mode |
 |---|---|---|---|
-| Google Fonts | `https://fonts.googleapis.com` | Inter, Space Grotesk, JetBrains Mono | Falls back to system sans-serif |
-| Simple Icons | `https://cdn.simpleicons.org/{slug}/{hex}` | Tech/company logos | `onError` → pill shows text only / monogram letter (see `Brands.tsx`) |
+| Self-hosted fonts | `/fonts/*.woff2` | Space Grotesk Variable, JetBrains Mono Variable | `font-display: swap`; prose uses the system stack |
+| Simple Icons (self-hosted) | `/brands/{slug}.svg` from `public/brands/` | Tech/company logos | `slug: null` or a failed load renders the monogram chip; no network request, no 404 |
+| Cal.com | `@calcom/embed-react`, loaded on `/contact` when the scheduler is in view | Booking | Skeleton stays in place; direct email/LinkedIn links remain |
 | GitHub / LinkedIn / Email / Resume | external hrefs | Contact section | Standard 404 of whatever falls |
 
 None of these require API keys, tokens, or environment variables in this repo.
@@ -124,7 +126,7 @@ Since there's no server, there are no error codes. The two controlled degradatio
 | Scenario | Behavior |
 |---|--|
 | Logo loads fail | `Brands.tsx` `onError` → `failed=true` → `<img>` unmounted; text/monogram shown |
-| Video can't play | `<video>` stays muted poster (`preload="metadata"`); play attempt is `.catch(() => {})` |
+| Video can't play or autoplay is not appropriate | `<video>` stays on its poster (`preload="none"`); reduced motion and `saveData` keep autoplay disabled |
 
 **No `fetch`, `axios`, `SWR`, or React Query is used.** Adding live data later would require introduction of an API layer (see Roadmap in [README](../README.md)).
 

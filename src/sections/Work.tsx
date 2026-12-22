@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import ProjectShowcaseCard from "../components/ProjectShowcaseCard";
 import ProjectModal from "../components/ProjectModal";
@@ -24,11 +25,16 @@ const listVariants = {
   },
 };
 
-export default function Work() {
+export default function Work({ id }: { id?: string }) {
   const [selected, setSelected] = useState<Project | null>(null);
+  let runningIndex = 0;
+  const projectCount = workSections.reduce(
+    (count, section) => count + section.items.length,
+    0,
+  );
 
   return (
-    <section id="work" className="section">
+    <section id={id} className="section">
       <motion.div
         initial="hidden"
         whileInView="show"
@@ -42,41 +48,38 @@ export default function Work() {
           Built Products
         </motion.h2>
         <motion.p variants={fadeUp} className="section-description">
-          Proof of work, not paragraphs. Five products — enterprise AI tooling
+          Proof of work, not paragraphs. {projectCount} products — enterprise AI tooling
           and commercial platforms — each one built end-to-end.
         </motion.p>
 
-        {(() => {
-          let runningIndex = 0;
-          return workSections.map((section) => (
-            <motion.section
-              key={section.id}
-              variants={fadeUp}
-              className="work-group"
-            >
-              <header className="work-group-header">
-                <div>
-                  <h3 className="work-group-label">{section.label}</h3>
-                  <p className="work-group-tagline">{section.tagline}</p>
-                </div>
+        {workSections.map((section) => (
+          <motion.section
+            key={section.id}
+            variants={fadeUp}
+            className="work-group"
+          >
+            <header className="work-group-header">
+              <div className="work-group-heading">
+                <h3 className="work-group-label">{section.label}</h3>
                 <span className="work-group-count">
-                  {String(section.count).padStart(2, "0")}
+                  {String(section.items.length).padStart(2, "0")}
                 </span>
-              </header>
-
-              <div className="work-list">
-                {section.items.map((project) => (
-                  <ProjectShowcaseCard
-                    key={project.id}
-                    project={project}
-                    index={runningIndex++}
-                    onOpen={setSelected}
-                  />
-                ))}
               </div>
-            </motion.section>
-          ));
-        })()}
+              <p className="work-group-tagline">{section.tagline}</p>
+            </header>
+
+            <div className="work-list">
+              {section.items.map((project) => (
+                <ProjectShowcaseCard
+                  key={project.id}
+                  project={project}
+                  index={runningIndex++}
+                  onOpen={setSelected}
+                />
+              ))}
+            </div>
+          </motion.section>
+        ))}
 
         <motion.div variants={fadeUp} className="work-closing">
           <p className="work-closing-text">
@@ -84,12 +87,12 @@ export default function Work() {
             rather talk about what you're building than summarize it here.
           </p>
           <div className="work-closing-actions">
-            <a href="/contact" className="btn btn-accent">
+            <Link to="/contact" className="btn btn-accent">
               Book a Call
-            </a>
-            <a href="#contact" className="btn btn-ghost">
+            </Link>
+            <Link to="/#contact" className="btn btn-ghost">
               Prefer Email?
-            </a>
+            </Link>
           </div>
         </motion.div>
       </motion.div>

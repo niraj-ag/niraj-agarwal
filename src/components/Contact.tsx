@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import { Link } from "react-router-dom";
 import {
   EMAIL_HREF,
   GITHUB_URL,
@@ -32,9 +33,9 @@ const container = {
 };
 
 /* Homepage closing section — points visitors at the /contact booking page. */
-export default function Contact() {
+export default function Contact({ id }: { id?: string }) {
   return (
-    <section id="contact" className="section">
+    <section id={id} className="section">
       <motion.div
         initial="hidden"
         whileInView="show"
@@ -53,9 +54,9 @@ export default function Contact() {
         </motion.p>
 
         <motion.div variants={fadeUp} className="contact-primary">
-          <a href="/contact" className="btn btn-accent">
+          <Link to="/contact" className="btn btn-accent">
             Book a Call
-          </a>
+          </Link>
           <p className="contact-note">
             A 15-minute video call — no strings. We'll figure out if there's a
             fit, then take it from there.

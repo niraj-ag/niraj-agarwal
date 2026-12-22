@@ -61,9 +61,9 @@ const container = {
   },
 };
 
-export default function TechStack() {
+export default function TechStack({ id }: { id?: string }) {
   return (
-    <section id="tools" className="section">
+    <section id={id} className="section">
       <motion.div
         initial="hidden"
         whileInView="show"

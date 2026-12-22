@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import MirrorCube from "./MirrorCube";
 import { useCubeContext } from "./CubeController";
 
@@ -34,13 +35,10 @@ export default function Hero() {
     requestGyroPermission,
   } = useCubeContext();
 
-  // Responsive cube size — shrink on narrow viewports so the cube and its
-  // rim glows (extent = size * 2.4) never clip horizontally.
   const [cubeSize, setCubeSize] = useState(170);
 
   useEffect(() => {
     const computeSize = () => {
-      // 48px = 24px padding each side; clamp between 120 and the desktop default
       const fitted = Math.round((window.innerWidth - 48) / 2.4);
       setCubeSize(Math.min(170, Math.max(120, fitted)));
     };
@@ -51,7 +49,6 @@ export default function Hero() {
 
   const handleCubeInteraction = () => {
     triggerClick();
-    // iOS requires gyro permission from a user gesture — first tap triggers it
     requestGyroPermission();
   };
 
@@ -85,17 +82,15 @@ export default function Hero() {
           </motion.p>
 
           <motion.div variants={fadeUp} className="hero-cta-group">
-            <a href="/contact" className="btn btn-accent">
+            <Link to="/contact" className="btn btn-accent">
               Book a Call
-            </a>
-            <a href="#work" className="btn btn-ghost">
+            </Link>
+            <Link to="/#work" className="btn btn-ghost">
               Explore My Work
-            </a>
+            </Link>
           </motion.div>
-          
         </div>
 
-        {/* Right Side: The Rubik's Cube — with interaction awareness */}
         <div
           className="hero-cube-wrapper"
           onMouseEnter={() => setIsHovered(true)}

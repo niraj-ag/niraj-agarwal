@@ -29,7 +29,9 @@ npm run build     # tsc -b type-check + vite build → dist/
 npm run preview   # serve the production build
 ```
 
-> There are **no tests** in this repo. The verification gate is `npm run lint` + `npm run build` (build runs type-check first).
+The verification gate is `npm run lint`, `npm run test`, and `npm run build` (build runs
+type-check first). After a build, `npm run test:e2e` checks the production preview in
+Chromium.
 
 ---
 
@@ -89,7 +91,9 @@ Follow what the codebase already does — these rules keep the diff noisy low:
 
 ```bash
 npm run lint  # exit 0
+npm run test  # unit and component checks
 npm run build # type-check + bundle succeed
+npm run test:e2e # run after build; Chromium production-preview checks
 ```
 
 Do **not** commit `dist/` (git-ignored), node_modules, or local env files.
@@ -146,7 +150,7 @@ These are documented as open observations in `/docs`. Fix proposed carefully:
 
 - The site is **static & content-held** — no backend, no analytics, no CMS.
 - The Resume download link (`/resume.pdf`) currently **404-errors** until a real PDF is added.
-- The Work copy says "Six products" but there are **5** in data.
+- Project counts in the Work section are derived from project data.
 - Text "mojibake" (accidental encoding corruption like `â€“`) may appear in older data/comments — deliberate CSS re-encoding care.
 - In-progress redesign: working tree may legitimately differ from `origin/main` on related branches.
 
